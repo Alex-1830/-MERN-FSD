@@ -1,0 +1,17 @@
+
+{
+  "name": "mern-fsd-user-management",
+  "version": "1.0.0",
+  "description": "User Management CRUD REST API using Express, Mongoose and MongoDB",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "mongoose": "^8.12.1"
+  }
+}
