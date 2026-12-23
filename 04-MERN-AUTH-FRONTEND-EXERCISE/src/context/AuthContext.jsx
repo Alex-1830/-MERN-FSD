@@ -9,23 +9,37 @@ import { useNavigate } from 'react-router'
 import authApi from '../api/authApi'
 
 const AuthContext = createContext(null)
+const AUTH_SESSION_KEY = 'auth:previously-authenticated'
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null)
   const [status, setStatus] = useState('loading')
+  const [sessionExpired, setSessionExpired] = useState(false)
   const navigate = useNavigate()
 
   useEffect(() => {
     const restoreSession = async () => {
+      const hadAuthenticatedSession =
+        sessionStorage.getItem(AUTH_SESSION_KEY) === 'true'
+
       try {
         const response = await authApi.getCurrentUser(true)
 
         const currentUser =
           response.data?.user || response.data || response.user
 
+        sessionStorage.setItem(AUTH_SESSION_KEY, 'true')
         setUser(currentUser)
         setStatus('authenticated')
-      } catch {
+      } catch (error) {
+        const expired =
+          hadAuthenticatedSession && error.response?.status === 401
+
+        if (expired) {
+          sessionStorage.removeItem(AUTH_SESSION_KEY)
+          setSessionExpired(true)
+        }
+
         setUser(null)
         setStatus('guest')
       }
@@ -38,11 +52,13 @@ export const AuthProvider = ({ children }) => {
     const handleSessionExpired = () => {
       setUser(null)
       setStatus('guest')
+      setSessionExpired(true)
+      sessionStorage.removeItem(AUTH_SESSION_KEY)
 
       navigate('/login', {
         replace: true,
         state: {
-          message: 'Session expired. Please log in again.',
+          message: 'Session expired',
         },
       })
     }
@@ -72,6 +88,8 @@ export const AuthProvider = ({ children }) => {
 
     setUser(currentUser)
     setStatus('authenticated')
+    setSessionExpired(false)
+    sessionStorage.setItem(AUTH_SESSION_KEY, 'true')
 
     return response
   }
@@ -82,6 +100,8 @@ export const AuthProvider = ({ children }) => {
     } finally {
       setUser(null)
       setStatus('guest')
+      setSessionExpired(false)
+      sessionStorage.removeItem(AUTH_SESSION_KEY)
     }
   }
 
@@ -102,6 +122,7 @@ export const AuthProvider = ({ children }) => {
       value={{
         user,
         status,
+        sessionExpired,
         register,
         login,
         logout,
@@ -113,6 +134,7 @@ export const AuthProvider = ({ children }) => {
   )
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = useContext(AuthContext)
 
