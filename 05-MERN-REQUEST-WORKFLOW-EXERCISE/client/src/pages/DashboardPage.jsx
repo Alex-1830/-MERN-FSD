@@ -1,11 +1,32 @@
 import { Link } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useState } from "react";
+import { useAuth } from "../context/useAuth";
+import Message from "../components/Message";
 
 const DashboardPage = () => {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
+  const [message, setMessage] = useState("");
+  const [refreshError, setRefreshError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const handleLogout = async () => {
     await logout();
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    setMessage("");
+    setRefreshError(false);
+
+    try {
+      await refreshUser();
+      setMessage("Profile refreshed.");
+    } catch (error) {
+      setRefreshError(true);
+      setMessage(error.response?.data?.message || "Unable to refresh profile.");
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
@@ -22,10 +43,21 @@ const DashboardPage = () => {
       </header>
 
       <section className="welcome-section">
+        <Message type={refreshError ? "error" : "success"}>{message}</Message>
         <h2>Welcome, {user?.name}!</h2>
         <p>
           Your role: <strong>{user?.role}</strong>
         </p>
+        <p>Email: {user?.email}</p>
+        {user?.age !== undefined && <p>Age: {user.age}</p>}
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={handleRefresh}
+          disabled={refreshing}
+        >
+          {refreshing ? "Refreshing..." : "Reload Profile"}
+        </button>
       </section>
 
       {user?.role === "USER" ? (

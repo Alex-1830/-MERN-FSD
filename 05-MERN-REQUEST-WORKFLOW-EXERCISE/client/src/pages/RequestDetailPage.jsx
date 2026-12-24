@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "../context/useAuth";
 import {
   getRequestById,
   updateRequest,
@@ -18,6 +18,7 @@ import ConfirmInline from "../components/ConfirmInline";
 const RequestDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
 
   const [request, setRequest] = useState(null);
@@ -31,7 +32,7 @@ const RequestDetailPage = () => {
   const [editing, setEditing] = useState(false);
   const [remarks, setRemarks] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState(location.state?.message || "");
   const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -40,8 +41,20 @@ const RequestDetailPage = () => {
   const isAdmin = user?.role === "ADMIN";
   const isDraft = request?.status === "DRAFT";
   const isPending = request?.status === "PENDING";
+  const canEditDraft =
+    user?.role === "USER" &&
+    isDraft &&
+    Boolean(request?.user?._id) &&
+    String(request.user._id) === String(user.id);
 
-  const fetchRequest = async () => {
+  const fetchRequest = async (openEditor = false) => {
+    if (!/^[a-f\d]{24}$/i.test(id || "")) {
+      setRequest(null);
+      setError("Invalid request id");
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError("");
@@ -50,6 +63,13 @@ const RequestDetailPage = () => {
       const data = response.data?.request || response.data;
 
       setRequest(data);
+      setEditing(
+        openEditor &&
+          user?.role === "USER" &&
+          data.status === "DRAFT" &&
+          Boolean(data.user?._id) &&
+          String(data.user._id) === String(user.id)
+      );
 
       setFormData({
         loanType: data.loanType || "",
@@ -68,7 +88,7 @@ const RequestDetailPage = () => {
 
  useEffect(() => {
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  fetchRequest();
+  fetchRequest(location.state?.editDraft === true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
 }, [id]);
   const handleChange = (event) => {
@@ -92,12 +112,13 @@ const RequestDetailPage = () => {
 
       await fetchRequest();
     } catch (err) {
-      setError(
-        err.response?.data?.message || "The action could not be completed."
-      );
+      const actionError =
+        err.response?.data?.message || "The action could not be completed.";
+      setError(actionError);
 
       if (err.response?.status === 409) {
         await fetchRequest();
+        setError(actionError);
       }
     } finally {
       setActionLoading(false);
@@ -107,10 +128,10 @@ const RequestDetailPage = () => {
   const handleUpdate = async (event) => {
     event.preventDefault();
 
-    const validation = validateLoanRequest(formData);
+    const validationErrors = validateLoanRequest(formData);
 
-    if (!validation.isValid) {
-      setFieldErrors(validation.errors);
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
       return;
     }
 
@@ -134,13 +155,27 @@ const RequestDetailPage = () => {
     );
 
   const handleDiscard = async () => {
-    await runAction(
-      async () => {
-        await discardRequest(id);
-        navigate("/requests");
-      },
-      "Draft discarded successfully."
-    );
+    try {
+      setActionLoading(true);
+      setError("");
+      await discardRequest(id);
+      navigate("/requests", {
+        replace: true,
+        state: { message: "Draft discarded" },
+      });
+    } catch (err) {
+      setError(
+        err.response?.data?.message || "The action could not be completed."
+      );
+      if (err.response?.status === 409) {
+        const actionError =
+          err.response?.data?.message || "The action could not be completed.";
+        await fetchRequest();
+        setError(actionError);
+      }
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const handleCancel = () =>
@@ -156,7 +191,11 @@ const RequestDetailPage = () => {
     }
 
     runAction(
-      () => updateRequestStatus(id, status, remarks.trim()),
+      () =>
+        updateRequestStatus(id, {
+          status,
+          remarks: remarks.trim(),
+        }),
       `Request ${status.toLowerCase()} successfully.`
     );
   };
@@ -208,8 +247,9 @@ const RequestDetailPage = () => {
         {editing ? (
           <form onSubmit={handleUpdate}>
             <div className="form-group">
-              <label>Loan Type</label>
+              <label htmlFor="edit-loan-type">Loan Type</label>
               <select
+                id="edit-loan-type"
                 name="loanType"
                 value={formData.loanType}
                 onChange={handleChange}
@@ -228,8 +268,9 @@ const RequestDetailPage = () => {
             </div>
 
             <div className="form-group">
-              <label>Loan Amount (₹)</label>
+              <label htmlFor="edit-amount">Loan Amount (₹)</label>
               <input
+                id="edit-amount"
                 type="number"
                 name="amount"
                 value={formData.amount}
@@ -243,8 +284,9 @@ const RequestDetailPage = () => {
             </div>
 
             <div className="form-group">
-              <label>Tenure (Months)</label>
+              <label htmlFor="edit-tenure">Tenure (Months)</label>
               <input
+                id="edit-tenure"
                 type="number"
                 name="tenureMonths"
                 value={formData.tenureMonths}
@@ -258,8 +300,9 @@ const RequestDetailPage = () => {
             </div>
 
             <div className="form-group">
-              <label>Purpose</label>
+              <label htmlFor="edit-purpose">Purpose</label>
               <textarea
+                id="edit-purpose"
                 name="purpose"
                 value={formData.purpose}
                 onChange={handleChange}
@@ -333,6 +376,20 @@ const RequestDetailPage = () => {
           {new Date(request.updatedAt).toLocaleString("en-IN")}
         </p>
 
+        {request.submittedAt && (
+          <p>
+            <strong>Submitted:</strong>{" "}
+            {new Date(request.submittedAt).toLocaleString("en-IN")}
+          </p>
+        )}
+
+        {request.reviewedAt && (
+          <p>
+            <strong>Reviewed:</strong>{" "}
+            {new Date(request.reviewedAt).toLocaleString("en-IN")}
+          </p>
+        )}
+
         {request.remarks && (
           <p>
             <strong>Admin Remarks:</strong> {request.remarks}
@@ -351,7 +408,7 @@ const RequestDetailPage = () => {
         <div className="action-section">
           <h3>Draft Actions</h3>
 
-          {!editing && (
+          {!editing && canEditDraft && (
             <button
               className="btn btn-secondary"
               onClick={() => setEditing(true)}
@@ -364,14 +421,14 @@ const RequestDetailPage = () => {
             className="btn btn-primary"
             onClick={() => setConfirmation("submit")}
           >
-            Submit Request
+            Submit
           </button>
 
           <button
             className="btn btn-danger"
             onClick={() => setConfirmation("discard")}
           >
-            Discard Draft
+            Discard
           </button>
         </div>
       )}

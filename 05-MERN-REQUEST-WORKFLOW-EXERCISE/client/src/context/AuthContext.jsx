@@ -1,10 +1,8 @@
 import {
-  createContext,
-  useContext,
   useEffect,
   useState,
 } from "react";
-
+import AuthContext from "./authContext";
 import {
   getCurrentUser,
   loginUser,
@@ -12,30 +10,23 @@ import {
   registerUser,
 } from "../api/authApi";
 
-const AuthContext = createContext(null);
-
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const refreshUser = async () => {
-    try {
-      const response = await getCurrentUser();
-      setUser(response.data.user);
-      return response.data.user;
-    } catch {
-      setUser(null);
-      return null;
-    } finally {
-      setLoading(false);
-    }
+    const response = await getCurrentUser();
+    setUser(response.data.user);
+    return response.data.user;
   };
 
   useEffect(() => {
-  // Initial authentication check on app load.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  refreshUser();
-}, []);
+    // Initial authentication check on app load.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    refreshUser()
+      .catch(() => setUser(null))
+      .finally(() => setLoading(false));
+  }, []);
 
   const login = async (credentials) => {
     const response = await loginUser(credentials);
@@ -71,12 +62,4 @@ export const AuthProvider = ({ children }) => {
       {children}
     </AuthContext.Provider>
   );
-};
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within AuthProvider");
-  }
-  return context;
 };

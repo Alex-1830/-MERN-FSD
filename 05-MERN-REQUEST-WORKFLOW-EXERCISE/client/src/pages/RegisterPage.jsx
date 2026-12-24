@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import Message from "../components/Message";
 import { validateRegistration } from "../utils/validators";
 
@@ -31,10 +31,10 @@ const RegisterPage = () => {
     setError("");
     setFieldErrors({});
 
-    const validation = validateRegistration(formData);
+    const validationErrors = validateRegistration(formData);
 
-    if (!validation.isValid) {
-      setFieldErrors(validation.errors);
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
       return;
     }
 
@@ -63,8 +63,9 @@ const RegisterPage = () => {
         <Message>{error}</Message>
 
         <div className="form-group">
-          <label>Full Name</label>
+          <label htmlFor="register-name">Full Name</label>
           <input
+            id="register-name"
             type="text"
             name="name"
             value={formData.name}
@@ -77,8 +78,9 @@ const RegisterPage = () => {
         </div>
 
         <div className="form-group">
-          <label>Email Address</label>
+          <label htmlFor="register-email">Email Address</label>
           <input
+            id="register-email"
             type="email"
             name="email"
             value={formData.email}
@@ -91,8 +93,9 @@ const RegisterPage = () => {
         </div>
 
         <div className="form-group">
-          <label>Age</label>
+          <label htmlFor="register-age">Age</label>
           <input
+            id="register-age"
             type="number"
             name="age"
             value={formData.age}
@@ -105,8 +108,9 @@ const RegisterPage = () => {
         </div>
 
         <div className="form-group">
-          <label>Password</label>
+          <label htmlFor="register-password">Password</label>
           <input
+            id="register-password"
             type="password"
             name="password"
             value={formData.password}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { Link, useLocation } from "react-router-dom";
+import { useAuth } from "../context/useAuth";
 import { getMyRequests, getAllRequests } from "../api/requestApi";
 import StatusBadge from "../components/StatusBadge";
 import Loading from "../components/Loading";
@@ -8,10 +8,21 @@ import Message from "../components/Message";
 
 const RequestsPage = () => {
   const { user } = useAuth();
+  const location = useLocation();
 
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const success = location.state?.message || "";
+  const visibleRequests = requests.filter(
+    (request) => !statusFilter || request.status === statusFilter
+  );
+  const isOwnedDraft = (request) =>
+    user?.role === "USER" &&
+    request.status === "DRAFT" &&
+    Boolean(request.user?._id) &&
+    String(request.user._id) === String(user.id);
 
   const fetchRequests = async () => {
     try {
@@ -20,7 +31,7 @@ const RequestsPage = () => {
 
       const response =
         user?.role === "ADMIN"
-          ? await getAllRequests()
+          ? await getAllRequests(statusFilter)
           : await getMyRequests();
 
       setRequests(response.data?.requests || response.data || []);
@@ -37,7 +48,7 @@ const RequestsPage = () => {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   fetchRequests();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [user?.role]);
+}, [user?.role, statusFilter]);
   if (loading) return <Loading message="Loading loan requests..." />;
 
   return (
@@ -56,11 +67,27 @@ const RequestsPage = () => {
       </div>
 
       <Message>{error}</Message>
+      <Message type="success">{success}</Message>
 
-      {requests.length === 0 ? (
+      <div className="form-group">
+        <label htmlFor="request-status-filter">Filter by status</label>
+        <select
+          id="request-status-filter"
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+        >
+          <option value="">All statuses</option>
+          {user?.role === "USER" && <option value="DRAFT">Draft</option>}
+          <option value="PENDING">Pending</option>
+          <option value="APPROVED">Approved</option>
+          <option value="REJECTED">Rejected</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
+      </div>
+
+      {visibleRequests.length === 0 ? (
         <div className="empty-state">
-          <h3>No requests found</h3>
-          <p>Your loan requests will appear here.</p>
+          <h3>No requests yet.</h3>
         </div>
       ) : (
         <div className="table-container">
@@ -78,7 +105,7 @@ const RequestsPage = () => {
             </thead>
 
             <tbody>
-              {requests.map((request) => (
+              {visibleRequests.map((request) => (
                 <tr key={request._id}>
                   <td>{request.loanType}</td>
                   <td>₹{Number(request.amount).toLocaleString("en-IN")}</td>
@@ -88,7 +115,10 @@ const RequestsPage = () => {
                   </td>
 
                   {user?.role === "ADMIN" && (
-                    <td>{request.user?.name || "Unknown"}</td>
+                    <td>
+                      {request.user?.name || "Unknown"}
+                      {request.user?.email && <div>{request.user.email}</div>}
+                    </td>
                   )}
 
                   <td>
@@ -96,6 +126,15 @@ const RequestsPage = () => {
                   </td>
 
                   <td>
+                    {isOwnedDraft(request) && (
+                      <Link
+                        to={`/requests/${request._id}`}
+                        state={{ editDraft: true }}
+                        className="btn btn-small btn-secondary"
+                      >
+                        Edit
+                      </Link>
+                    )}{" "}
                     <Link
                       to={`/requests/${request._id}`}
                       className="btn btn-small btn-secondary"

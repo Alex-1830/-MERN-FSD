@@ -4,7 +4,7 @@ const generateToken = require("../utils/generateToken");
 const cookieOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
-  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+  sameSite: "strict",
 };
 
 const register = async (req, res) => {

@@ -28,29 +28,13 @@ router.get("/", authorizeRoles("ADMIN"), getAllRequests);
 // Individual request routes
 router.get("/:id", getRequestById);
 
-router.patch(
-  "/:id",
-  authorizeRoles("USER"),
-  updateRequest
-);
+router.patch("/:id", updateRequest);
 
-router.patch(
-  "/:id/submit",
-  authorizeRoles("USER"),
-  submitRequest
-);
+router.patch("/:id/submit", submitRequest);
 
-router.delete(
-  "/:id",
-  authorizeRoles("USER"),
-  discardRequest
-);
+router.delete("/:id", discardRequest);
 
-router.patch(
-  "/:id/cancel",
-  authorizeRoles("USER"),
-  cancelRequest
-);
+router.patch("/:id/cancel", cancelRequest);
 
 router.patch(
   "/:id/status",

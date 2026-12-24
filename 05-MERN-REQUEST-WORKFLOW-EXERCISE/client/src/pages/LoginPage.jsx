@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import Message from "../components/Message";
 import { validateLogin } from "../utils/validators";
 
@@ -29,10 +29,10 @@ const LoginPage = () => {
     setError("");
     setFieldErrors({});
 
-    const validation = validateLogin(formData);
+    const validationErrors = validateLogin(formData);
 
-    if (!validation.isValid) {
-      setFieldErrors(validation.errors);
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
       return;
     }
 
@@ -58,8 +58,9 @@ const LoginPage = () => {
         <Message>{error}</Message>
 
         <div className="form-group">
-          <label>Email Address</label>
+          <label htmlFor="login-email">Email Address</label>
           <input
+            id="login-email"
             type="email"
             name="email"
             value={formData.email}
@@ -72,8 +73,9 @@ const LoginPage = () => {
         </div>
 
         <div className="form-group">
-          <label>Password</label>
+          <label htmlFor="login-password">Password</label>
           <input
+            id="login-password"
             type="password"
             name="password"
             value={formData.password}

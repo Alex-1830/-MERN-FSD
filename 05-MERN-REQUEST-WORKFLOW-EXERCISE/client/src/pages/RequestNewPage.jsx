@@ -30,10 +30,10 @@ const RequestNewPage = () => {
     setErrors({});
     setError("");
 
-    const validation = validateLoanRequest(formData);
+    const validationErrors = validateLoanRequest(formData);
 
-    if (!validation.isValid) {
-      setErrors(validation.errors);
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
       return;
     }
 
@@ -49,9 +49,13 @@ const RequestNewPage = () => {
       const requestId = response.data?.request?._id || response.data?._id;
 
       if (requestId) {
-        navigate(`/requests/${requestId}`);
+        navigate(`/requests/${requestId}`, {
+          state: { message: "Draft saved successfully." },
+        });
       } else {
-        navigate("/requests");
+        navigate("/requests", {
+          state: { message: "Draft saved successfully." },
+        });
       }
     } catch (err) {
       setError(
@@ -71,12 +75,13 @@ const RequestNewPage = () => {
         </div>
       </div>
 
-      <form className="form-card" onSubmit={handleSubmit}>
+      <form className="form-card" onSubmit={handleSubmit} noValidate>
         <Message>{error}</Message>
 
         <div className="form-group">
-          <label>Loan Type</label>
+          <label htmlFor="request-loan-type">Loan Type</label>
           <select
+            id="request-loan-type"
             name="loanType"
             value={formData.loanType}
             onChange={handleChange}
@@ -93,8 +98,9 @@ const RequestNewPage = () => {
         </div>
 
         <div className="form-group">
-          <label>Loan Amount (₹)</label>
+          <label htmlFor="request-amount">Loan Amount (₹)</label>
           <input
+            id="request-amount"
             type="number"
             name="amount"
             min="10000"
@@ -109,8 +115,9 @@ const RequestNewPage = () => {
         </div>
 
         <div className="form-group">
-          <label>Tenure (Months)</label>
+          <label htmlFor="request-tenure">Tenure (Months)</label>
           <input
+            id="request-tenure"
             type="number"
             name="tenureMonths"
             min="6"
@@ -125,8 +132,9 @@ const RequestNewPage = () => {
         </div>
 
         <div className="form-group">
-          <label>Purpose of Loan</label>
+          <label htmlFor="request-purpose">Purpose of Loan</label>
           <textarea
+            id="request-purpose"
             name="purpose"
             value={formData.purpose}
             onChange={handleChange}
@@ -146,7 +154,7 @@ const RequestNewPage = () => {
             className="btn btn-primary"
             disabled={loading}
           >
-            {loading ? "Creating..." : "Create Draft"}
+            {loading ? "Saving..." : "Save Draft"}
           </button>
 
           <Link to="/requests" className="btn btn-secondary">

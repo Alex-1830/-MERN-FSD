@@ -36,6 +36,9 @@ const requestSchema = new mongoose.Schema(
       enum: ["DRAFT", "PENDING", "APPROVED", "REJECTED", "CANCELLED"],
       default: "DRAFT",
     },
+    submittedAt: {
+      type: Date,
+    },
     remarks: {
       type: String,
       trim: true,
@@ -54,6 +57,10 @@ const requestSchema = new mongoose.Schema(
     isDeleted: {
       type: Boolean,
       default: false,
+    },
+    deletedAt: {
+      type: Date,
+      default: null,
     },
   },
   { timestamps: true }

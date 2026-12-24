@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Request = require("../model/requestSchema");
 const validateRequest = require("../utils/validateRequest");
 const {
+  editableFields,
   populateRequest,
   getEditableData,
 } = require("../service/requestService");
@@ -13,6 +14,20 @@ const notFound = (res) => {
   });
 };
 
+const invalidId = (res) => {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid request id.",
+  });
+};
+
+const activeRequestFilter = {
+  isDeleted: false,
+  deletedAt: null,
+};
+
+const isValidRequestId = (id) => mongoose.isObjectIdOrHexString(id);
+
 const conflict = (res, message) => {
   return res.status(409).json({
     success: false,
@@ -20,13 +35,21 @@ const conflict = (res, message) => {
   });
 };
 
+const forbidden = (res) => {
+  return res.status(403).json({
+    success: false,
+    message: "You do not have permission to perform this action.",
+  });
+};
+
 const createRequest = async (req, res) => {
   try {
+    const body = req.body || {};
     const data = {
-      loanType: req.body.loanType,
-      amount: req.body.amount,
-      tenureMonths: req.body.tenureMonths,
-      purpose: req.body.purpose,
+      loanType: body.loanType,
+      amount: body.amount,
+      tenureMonths: body.tenureMonths,
+      purpose: body.purpose,
     };
 
     const validation = validateRequest(data);
@@ -67,14 +90,14 @@ const getMyRequests = async (req, res) => {
     const requests = await populateRequest(
       Request.find({
         user: req.user._id,
-        isDeleted: false,
+        ...activeRequestFilter,
       }).sort({ updatedAt: -1 })
     );
 
     return res.status(200).json({
       success: true,
       message: "Your requests retrieved successfully.",
-      data: { requests },
+      data: { requests, count: requests.length },
     });
   } catch (error) {
     return res.status(500).json({
@@ -87,8 +110,8 @@ const getMyRequests = async (req, res) => {
 const getAllRequests = async (req, res) => {
   try {
     const filter = {
-      isDeleted: false,
-      status: { $ne: "DRAFT" },
+      ...activeRequestFilter,
+      status: { $in: ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] },
     };
 
     if (req.query.status) {
@@ -116,7 +139,7 @@ const getAllRequests = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Requests retrieved successfully.",
-      data: { requests },
+      data: { requests, count: requests.length },
     });
   } catch (error) {
     return res.status(500).json({
@@ -128,13 +151,13 @@ const getAllRequests = async (req, res) => {
 
 const getRequestById = async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return notFound(res);
+    if (!isValidRequestId(req.params.id)) {
+      return invalidId(res);
     }
 
     const request = await Request.findOne({
       _id: req.params.id,
-      isDeleted: false,
+      ...activeRequestFilter,
     });
 
     if (!request) {
@@ -149,10 +172,7 @@ const getRequestById = async (req, res) => {
     }
 
     if (!isAdmin && !isOwner) {
-      return res.status(403).json({
-        success: false,
-        message: "You do not have permission to view this request.",
-      });
+      return forbidden(res);
     }
 
     const populated = await populateRequest(
@@ -174,22 +194,44 @@ const getRequestById = async (req, res) => {
 
 const updateRequest = async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return notFound(res);
+    if (!isValidRequestId(req.params.id)) {
+      return invalidId(res);
     }
 
     const request = await Request.findOne({
       _id: req.params.id,
-      user: req.user._id,
-      isDeleted: false,
+      ...activeRequestFilter,
     });
 
     if (!request) {
       return notFound(res);
     }
 
+    if (request.user.toString() !== req.user._id.toString()) {
+      return forbidden(res);
+    }
+
+    if (req.user.role !== "USER") {
+      return forbidden(res);
+    }
+
     if (request.status !== "DRAFT") {
       return conflict(res, "Only draft requests can be edited.");
+    }
+
+    const body = req.body;
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      Object.keys(body).length === 0 ||
+      Object.keys(body).some((field) => !editableFields.includes(field))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Provide at least one valid request field to update.",
+      });
     }
 
     const updates = getEditableData(req.body);
@@ -233,18 +275,25 @@ const updateRequest = async (req, res) => {
 
 const submitRequest = async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return notFound(res);
+    if (!isValidRequestId(req.params.id)) {
+      return invalidId(res);
     }
 
     const request = await Request.findOne({
       _id: req.params.id,
-      user: req.user._id,
-      isDeleted: false,
+      ...activeRequestFilter,
     });
 
     if (!request) {
       return notFound(res);
+    }
+
+    if (request.user.toString() !== req.user._id.toString()) {
+      return forbidden(res);
+    }
+
+    if (req.user.role !== "USER") {
+      return forbidden(res);
     }
 
     if (request.status !== "DRAFT") {
@@ -252,6 +301,7 @@ const submitRequest = async (req, res) => {
     }
 
     request.status = "PENDING";
+    request.submittedAt = new Date();
     await request.save();
 
     const populated = await populateRequest(
@@ -273,18 +323,25 @@ const submitRequest = async (req, res) => {
 
 const discardRequest = async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return notFound(res);
+    if (!isValidRequestId(req.params.id)) {
+      return invalidId(res);
     }
 
     const request = await Request.findOne({
       _id: req.params.id,
-      user: req.user._id,
-      isDeleted: false,
+      ...activeRequestFilter,
     });
 
     if (!request) {
       return notFound(res);
+    }
+
+    if (request.user.toString() !== req.user._id.toString()) {
+      return forbidden(res);
+    }
+
+    if (req.user.role !== "USER") {
+      return forbidden(res);
     }
 
     if (request.status !== "DRAFT") {
@@ -292,6 +349,7 @@ const discardRequest = async (req, res) => {
     }
 
     request.isDeleted = true;
+    request.deletedAt = new Date();
     await request.save();
 
     return res.status(200).json({
@@ -308,18 +366,25 @@ const discardRequest = async (req, res) => {
 
 const cancelRequest = async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return notFound(res);
+    if (!isValidRequestId(req.params.id)) {
+      return invalidId(res);
     }
 
     const request = await Request.findOne({
       _id: req.params.id,
-      user: req.user._id,
-      isDeleted: false,
+      ...activeRequestFilter,
     });
 
     if (!request) {
       return notFound(res);
+    }
+
+    if (request.user.toString() !== req.user._id.toString()) {
+      return forbidden(res);
+    }
+
+    if (req.user.role !== "USER") {
+      return forbidden(res);
     }
 
     if (request.status !== "PENDING") {
@@ -348,11 +413,33 @@ const cancelRequest = async (req, res) => {
 
 const updateRequestStatus = async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
+    if (!isValidRequestId(req.params.id)) {
+      return invalidId(res);
+    }
+
+    const request = await Request.findOne({
+      _id: req.params.id,
+      ...activeRequestFilter,
+    });
+
+    if (!request || request.status === "DRAFT") {
       return notFound(res);
     }
 
-    const { status, remarks = "" } = req.body;
+    if (request.status !== "PENDING") {
+      return conflict(res, "Only pending requests can be reviewed.");
+    }
+
+    const body = req.body;
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return res.status(400).json({
+        success: false,
+        message: "Status must be APPROVED or REJECTED.",
+      });
+    }
+
+    const { status, remarks = "" } = body;
 
     if (!["APPROVED", "REJECTED"].includes(status)) {
       return res.status(400).json({
@@ -376,19 +463,6 @@ const updateRequestStatus = async (req, res) => {
         success: false,
         message: "Remarks cannot exceed 300 characters.",
       });
-    }
-
-    const request = await Request.findOne({
-      _id: req.params.id,
-      isDeleted: false,
-    });
-
-    if (!request || request.status === "DRAFT") {
-      return notFound(res);
-    }
-
-    if (request.status !== "PENDING") {
-      return conflict(res, "Only pending requests can be reviewed.");
     }
 
     request.status = status;
