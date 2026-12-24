@@ -2,8 +2,8 @@
 {
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/api/:path*",
+      "destination": "https://mern-fsd-exercise-05-backend.onrender.com/api/:path*"
     }
   ]
 }
